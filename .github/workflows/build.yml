@@ -1,39 +1,42 @@
-name: Build Minecraft Mod
-
+name: Build APK
 on:
+  workflow_dispatch:
   push:
-    branches: [main, master]
-  pull_request:
-    branches: [main, master]
-
+    branches: [ main, master ]
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Klonirovanie repozitoriya
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Raspakovka ishodnikov iz zip
+      - name: Find project (unzip if needed)
         run: |
-          if [ -f AdvancedPvPMod_Fixed2.zip ]; then
-            unzip -o AdvancedPvPMod_Fixed2.zip -d .
+          set -e
+          if [ -f settings.gradle.kts ]; then
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          else
+            ZIP=$(find . -maxdepth 2 -name '*.zip' -not -path './.git/*' | head -n1)
+            if [ -z "$ZIP" ]; then echo "Repository ichida zip topilmadi"; exit 1; fi
+            unzip -q -o "$ZIP" -d _src
+            SETTINGS=$(find _src -name settings.gradle.kts | head -n1)
+            if [ -z "$SETTINGS" ]; then echo "Zip ichida settings.gradle.kts yo'q"; exit 1; fi
+            echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
           fi
 
-      - name: Ustanovka JDK 21
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '17'
 
-      - name: Nastroika Gradle
-        uses: gradle/actions/setup-gradle@v3
-
-      - name: Sborka moda
-        run: gradle build
-
-      - name: Sohranenie jar faila
-        uses: actions/upload-artifact@v4
+      - uses: gradle/actions/setup-gradle@v3
         with:
-          name: AdvancedPvPMod-1.21.4
-          path: build/libs/*.jar
+          gradle-version: '8.7'
+
+      - name: Build
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoClicker-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
