@@ -1,42 +1,30 @@
-name: Build APK
+name: build
 on:
-  workflow_dispatch:
   push:
-    branches: [ main, master ]
+  workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Find project (unzip if needed)
+      - name: Unpack source zip if one was uploaded
         run: |
-          set -e
-          if [ -f settings.gradle.kts ]; then
-            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
-          else
-            ZIP=$(find . -maxdepth 2 -name '*.zip' -not -path './.git/*' | head -n1)
-            if [ -z "$ZIP" ]; then echo "Repository ichida zip topilmadi"; exit 1; fi
-            unzip -q -o "$ZIP" -d _src
-            SETTINGS=$(find _src -name settings.gradle.kts | head -n1)
-            if [ -z "$SETTINGS" ]; then echo "Zip ichida settings.gradle.kts yo'q"; exit 1; fi
-            echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
-          fi
-
+          if ls ./*.zip >/dev/null 2>&1; then unzip -q -o ./*.zip; fi
+      - name: Locate project
+        run: |
+          P=$(dirname "$(find . -name settings.gradle -not -path './.git/*' | head -n1)")
+          echo "PROJECT=$P" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v3
         with:
-          gradle-version: '8.7'
-
+          gradle-version: 8.10.2
       - name: Build
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleDebug --no-daemon
-
+        working-directory: ${{ env.PROJECT }}
+        run: gradle build --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoClicker-debug-apk
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          name: pista-client-jar
+          path: ${{ env.PROJECT }}/build/libs/pista-client-*.jar
